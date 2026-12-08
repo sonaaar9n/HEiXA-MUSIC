@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HEiXA MUSIC</string>
+    <string name="notif_channel_name">HEiXA Playback</string>
+    <string name="notif_channel_desc">Playback controls for your local music</string>
+    <string name="tab_tracks">TRACKS</string>
+    <string name="tab_folders">FOLDERS</string>
+    <string name="search_hint">Search tracks, artist, album, folder</string>
+    <string name="empty_library">No music found on this device</string>
+    <string name="empty_search">No results for this search</string>
+    <string name="perm_needed">Allow access to your audio files so HEiXA MUSIC can show your library</string>
+    <string name="perm_grant">GRANT ACCESS</string>
+    <string name="perm_settings">OPEN APP SETTINGS</string>
+    <string name="chip_tracks">TRACKS %1$d</string>
+    <string name="chip_folders">FOLDERS %1$d</string>
+    <string name="chip_sort">SORT %1$s</string>
+    <string name="chip_queue">QUEUE %1$d</string>
+    <string name="chip_sleep">SLEEP</string>
+    <string name="chip_sleep_on">SLEEP ON</string>
+    <string name="act_play_next">PLAY NEXT</string>
+    <string name="act_add_queue">ADD TO QUEUE</string>
+    <string name="sleep_min">%1$d MIN</string>
+    <string name="sleep_eot">END OF TRACK</string>
+    <string name="sleep_cancel">CANCEL TIMER</string>
+    <string name="sleep_stops_in">Stops in %1$s</string>
+    <string name="sleep_stops_eot">Stops after this track</string>
+    <string name="eq_unavailable">Audio effects are not available on this device.</string>
+    <string name="eq_equalizer">EQUALIZER</string>
+    <string name="eq_bass">BASS</string>
+    <string name="eq_loudness">LOUDNESS</string>
+    <string name="set_theme">THEME</string>
+    <string name="set_about">HEiXA MUSIC 2.0  -  offline, gapless, native Android MediaPlayer</string>
+</resources>

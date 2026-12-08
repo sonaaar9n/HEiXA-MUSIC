@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In-app theme: black window so there is never a white flash. Colors are drawn by Compose. -->
+    <style name="Theme.Heixa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/heixa_void</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Launch theme: system splash (Android 12+ native, compat below) with the dot-matrix H glyph. -->
+    <style name="Theme.Heixa.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/heixa_void</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_glyph</item>
+        <item name="postSplashScreenTheme">@style/Theme.Heixa</item>
+    </style>
+</resources>

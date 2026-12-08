@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="heixa_void">#FF050505</color>
+    <color name="heixa_signal">#FFFF2A3C</color>
+    <color name="heixa_dot_dim">#FF23272E</color>
+    <color name="heixa_ink">#FFF6F7F9</color>
+</resources>

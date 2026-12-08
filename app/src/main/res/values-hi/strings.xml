@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HEiXA MUSIC</string>
+    <string name="notif_channel_name">HEiXA प्लेबैक</string>
+    <string name="notif_channel_desc">आपके लोकल म्यूज़िक के प्लेबैक कंट्रोल</string>
+    <string name="tab_tracks">ट्रैक्स</string>
+    <string name="tab_folders">फ़ोल्डर्स</string>
+    <string name="search_hint">गाना, आर्टिस्ट, एल्बम या फ़ोल्डर खोजें</string>
+    <string name="empty_library">इस डिवाइस पर कोई म्यूज़िक नहीं मिला</string>
+    <string name="empty_search">इस खोज का कोई नतीजा नहीं मिला</string>
+    <string name="perm_needed">लाइब्रेरी दिखाने के लिए HEiXA MUSIC को ऑडियो फ़ाइलों की अनुमति दें</string>
+    <string name="perm_grant">अनुमति दें</string>
+    <string name="perm_settings">ऐप सेटिंग्स खोलें</string>
+    <string name="chip_tracks">ट्रैक्स %1$d</string>
+    <string name="chip_folders">फ़ोल्डर्स %1$d</string>
+    <string name="chip_sort">क्रम %1$s</string>
+    <string name="chip_queue">कतार %1$d</string>
+    <string name="chip_sleep">स्लीप</string>
+    <string name="chip_sleep_on">स्लीप चालू</string>
+    <string name="act_play_next">अगला चलाएँ</string>
+    <string name="act_add_queue">कतार में जोड़ें</string>
+    <string name="sleep_min">%1$d मिनट</string>
+    <string name="sleep_eot">गाना खत्म होने पर</string>
+    <string name="sleep_cancel">टाइमर रद्द करें</string>
+    <string name="sleep_stops_in">%1$s में रुकेगा</string>
+    <string name="sleep_stops_eot">इस गाने के बाद रुकेगा</string>
+    <string name="eq_unavailable">इस डिवाइस पर ऑडियो इफ़ेक्ट उपलब्ध नहीं हैं।</string>
+    <string name="eq_equalizer">इक्वलाइज़र</string>
+    <string name="eq_bass">बास</string>
+    <string name="eq_loudness">लाउडनेस</string>
+    <string name="set_theme">थीम</string>
+    <string name="set_about">HEiXA MUSIC 2.0  -  ऑफ़लाइन, गैपलेस, नेटिव Android MediaPlayer</string>
+</resources>
