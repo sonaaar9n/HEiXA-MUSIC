@@ -30,21 +30,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ubuntu-latest already ships the Android SDK; this only makes sure API 36 + licences are present.
       - name: Prepare Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SM="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          mkdir -p "$SDK/licenses"
+          echo -e "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n84831b9409646a918e30573bab4c9c91346d8abd\nd56f5187479451eabf01fb78af6dfcb131a6481e" > "$SDK/licenses/android-sdk-license"
+          if [ -n "$SM" ]; then
+            "$SM" --sdk_root="$SDK" --install "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+          echo "sdk.dir=$SDK" > local.properties
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Repository sanity check
         run: python3 scripts/verify_project.py
 
-      # Optional: add repository secrets HEIXA_KEYSTORE_BASE64, HEIXA_KEYSTORE_PASSWORD,
-      # HEIXA_KEY_ALIAS, HEIXA_KEY_PASSWORD to sign the release APK with your own key.
-      # Without them the release APK is signed with the debug key (still installable).
       - name: Restore signing key (optional)
         env:
           KEYSTORE_B64: ${{ secrets.HEIXA_KEYSTORE_BASE64 }}
