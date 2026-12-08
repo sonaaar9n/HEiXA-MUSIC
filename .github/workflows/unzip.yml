@@ -1,0 +1,35 @@
+name: unzip
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip into repo root
+        run: |
+          set -e
+          rm -rf /tmp/x && mkdir /tmp/x
+          unzip -q HEiXA-MUSIC.zip -d /tmp/x
+          # agar zip ke andar ek extra folder ho to uske andar jao
+          cd /tmp/x
+          if [ "$(ls -A | wc -l)" = "1" ] && [ -d "$(ls -A | head -1)" ]; then
+            cd "$(ls -A | head -1)"
+          fi
+          # workflow file ko root par rakho (token yahan se push nahi kar sakta)
+          if [ -f .github/workflows/android-build.yml ]; then
+            cp .github/workflows/android-build.yml "$GITHUB_WORKSPACE/android-build.yml"
+          fi
+          rm -rf .github
+          cp -a . "$GITHUB_WORKSPACE/"
+          cd "$GITHUB_WORKSPACE"
+          rm -f HEiXA-MUSIC.zip
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Unzip HEiXA MUSIC"
+          git push
