@@ -12,7 +12,7 @@ jobs:
         run: |
           set -e
           rm -rf /tmp/x && mkdir /tmp/x
-          unzip -q HEiXA-MUSIC.zip -d /tmp/x
+          unzip -q "$(ls *.zip | head -1)" -d /tmp/x
           # agar zip ke andar ek extra folder ho to uske andar jao
           cd /tmp/x
           if [ "$(ls -A | wc -l)" = "1" ] && [ -d "$(ls -A | head -1)" ]; then
