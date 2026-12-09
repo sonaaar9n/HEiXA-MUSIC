@@ -133,7 +133,10 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
                 val pos = core.positionMs()
                 _position.value = pos
                 tickCount++
-                if (tickCount % 8 == 0) prefs.lastPositionMs = pos
+                if (tickCount % 8 == 0) {
+                    prefs.lastPositionMs = pos
+                    updateSessionState()
+                }
             }
             startTicker()
         }

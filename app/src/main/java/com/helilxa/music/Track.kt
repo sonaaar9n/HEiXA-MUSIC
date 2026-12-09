@@ -10,12 +10,14 @@ enum class EngineState { IDLE, PLAYING, PAUSED, ERROR }
 enum class SortMode(val label: String) {
     RECENT("NEW"),
     TITLE("A-Z"),
-    ARTIST("ARTIST");
+    ARTIST("ARTIST"),
+    FORMAT("FORMAT");
 
     fun next(): SortMode = when (this) {
         RECENT -> TITLE
         TITLE -> ARTIST
-        ARTIST -> RECENT
+        ARTIST -> FORMAT
+        FORMAT -> RECENT
     }
 }
 
@@ -29,6 +31,7 @@ data class Track(
     val folderPath: String,
     val folderName: String,
     val dateAdded: Long,
+    val format: String,
     val searchKey: String
 )
 

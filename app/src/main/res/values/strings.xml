@@ -13,7 +13,7 @@
     <string name="perm_settings">OPEN APP SETTINGS</string>
     <string name="chip_tracks">TRACKS %1$d</string>
     <string name="chip_folders">FOLDERS %1$d</string>
-    <string name="chip_sort">SORT %1$s</string>
+    <string name="chip_sort">\u2195 %1$s</string>
     <string name="chip_queue">QUEUE %1$d</string>
     <string name="chip_sleep">SLEEP</string>
     <string name="chip_sleep_on">SLEEP ON</string>

@@ -41,7 +41,6 @@ class Library(private val context: Context) {
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
@@ -51,7 +50,6 @@ class Library(private val context: Context) {
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val durationMs = cursor.getLong(durationCol)
-                val sizeBytes = cursor.getLong(sizeCol)
 
                 val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
                 val relativePath = if (relCol >= 0) cursor.getString(relCol).orEmpty() else ""
@@ -63,11 +61,11 @@ class Library(private val context: Context) {
                 if (pathForChecks.isBlank() || isHiddenPath(pathForChecks)) continue
 
                 val mime = cursor.getString(mimeCol).orEmpty().lowercase(Locale.ROOT)
-                val isMp3 = mime == "audio/mpeg" || mime == "audio/mp3" ||
-                    fileName.endsWith(".mp3", ignoreCase = true)
+                val format = formatOf(fileName, mime)
 
-                // Clutter filter (voice notes, tiny clips). MP3 files are always kept.
-                if (!isMp3 && (durationMs < MIN_DURATION_MS || sizeBytes < MIN_SIZE_BYTES)) continue
+                // Clutter filter: call recordings, voice notes and tiny clips are not music.
+                if (durationMs < MIN_DURATION_MS) continue
+                if (isClutterPath(pathForChecks)) continue
 
                 val relativeFolder = relativePath.trimEnd('/')
                 val folderPath = relativeFolder.ifBlank {
@@ -109,6 +107,7 @@ class Library(private val context: Context) {
                         folderPath = folderPath,
                         folderName = folderName,
                         dateAdded = cursor.getLong(dateCol),
+                        format = format,
                         searchKey = "$title $artist $album $folderName".lowercase(Locale.ROOT)
                     )
                 )
@@ -117,13 +116,32 @@ class Library(private val context: Context) {
         return Snapshot(parsed)
     }
 
+    private fun isClutterPath(path: String): Boolean {
+        val p = path.substringBeforeLast('/', "").lowercase(Locale.ROOT)
+        return CLUTTER_WORDS.any { p.contains(it) }
+    }
+
+    private fun formatOf(fileName: String, mime: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext.isNotEmpty() && ext.length <= 5) return ext.uppercase(Locale.ROOT)
+        return when {
+            mime.contains("mpeg") -> "MP3"
+            mime.contains("flac") -> "FLAC"
+            mime.contains("wav") -> "WAV"
+            mime.contains("ogg") -> "OGG"
+            mime.contains("mp4") || mime.contains("aac") -> "M4A"
+            else -> "AUDIO"
+        }
+    }
+
     private fun isHiddenPath(path: String): Boolean {
         return path.split('/', '\\').any { it.startsWith(".") && it != "." && it != ".." }
     }
 
     companion object {
         const val MIN_DURATION_MS: Long = 30_000L
-        const val MIN_SIZE_BYTES: Long = 1_048_576L
+        private val CLUTTER_WORDS = listOf("call", "voice", "record")
+        private val FORMAT_ORDER = listOf("MP3", "WAV", "FLAC")
         const val UNKNOWN_ARTIST = "Unknown artist"
 
         fun sorted(tracks: List<Track>, mode: SortMode): List<Track> = when (mode) {
@@ -134,10 +152,20 @@ class Library(private val context: Context) {
             SortMode.TITLE -> tracks.sortedWith(
                 compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
             )
+            SortMode.FORMAT -> tracks.sortedWith(
+                compareBy<Track> { formatRank(it.format) }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.format }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            )
             SortMode.ARTIST -> tracks.sortedWith(
                 compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
             )
+        }
+
+        private fun formatRank(format: String): Int {
+            val i = FORMAT_ORDER.indexOf(format)
+            return if (i >= 0) i else FORMAT_ORDER.size
         }
 
         fun foldersOf(tracks: List<Track>): List<AudioFolder> {

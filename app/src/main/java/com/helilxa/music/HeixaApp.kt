@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,7 +94,7 @@ fun HeixaApp(
     BackHandler(enabled = showNow) { showNow = false }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        DotBackdrop(playing = ui.engineState == EngineState.PLAYING)
+        DotBackdrop(playing = ui.engineState == EngineState.PLAYING && !showNow)
 
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f)) {
@@ -383,7 +385,7 @@ private fun TrackRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = track.artist,
+                text = track.artist + "  \u00B7  " + track.format,
                 color = palette.inkSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -420,9 +422,9 @@ private fun PermissionPrompt(onGrant: () -> Unit, onAppSettings: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(20.dp))
-        DotChip(stringResource(R.string.perm_grant), true, onGrant)
+        DotChip(stringResource(R.string.perm_grant), true, onClick = onGrant)
         Spacer(modifier = Modifier.height(10.dp))
-        DotChip(stringResource(R.string.perm_settings), false, onAppSettings)
+        DotChip(stringResource(R.string.perm_settings), false, onClick = onAppSettings)
     }
 }
 
@@ -440,10 +442,10 @@ private fun CenterNote(text: String) {
 }
 
 @Composable
-private fun DotChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun DotChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val palette = LocalDotPalette.current
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) palette.inkPrimary else palette.matrixElevated)
             .clickable(onClick = onClick)
@@ -539,11 +541,21 @@ private fun NowPlaying(
     val palette = LocalDotPalette.current
     val track = ui.currentTrack ?: return
     val playing = ui.engineState == EngineState.PLAYING
+    var seekHint by remember { mutableStateOf(0) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+
+    LaunchedEffect(seekHint) {
+        if (seekHint != 0) {
+            kotlinx.coroutines.delay(700)
+            seekHint = 0
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.voidBlack.copy(alpha = 0.90f))
+            .background(palette.voidBlack)
+            .clickable(interactionSource = interaction, indication = null) { }
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp)
@@ -560,34 +572,86 @@ private fun NowPlaying(
         }
 
         BoxWithConstraints(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 14.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             val side = minOf(maxWidth, maxHeight)
-            ArtImage(track = track, px = 512, modifier = Modifier.size(side))
+            Box(
+                modifier = Modifier
+                    .size(side)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, palette.hairline, RoundedCornerShape(18.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { offset ->
+                            if (offset.x < size.width / 2f) {
+                                service?.seekBy(-10_000L)
+                                seekHint = -1
+                            } else {
+                                service?.seekBy(10_000L)
+                                seekHint = 1
+                            }
+                        })
+                    },
+                contentAlignment = if (seekHint < 0) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                ArtImage(track = track, px = 640, modifier = Modifier.fillMaxSize())
+                if (seekHint != 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.voidBlack.copy(alpha = 0.72f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        DotMatrixText(
+                            text = if (seekHint < 0) "-10" else "+10",
+                            cell = 3.dp,
+                            color = palette.inkPrimary
+                        )
+                    }
+                }
+            }
         }
 
-        Text(
-            text = track.title,
-            color = palette.inkPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = track.artist + "  -  " + track.album,
-            color = palette.inkSecondary,
-            fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    color = palette.inkPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = track.artist + "  \u00B7  " + track.album,
+                    color = palette.inkSecondary,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .border(1.dp, palette.hairline, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = track.format,
+                    color = palette.inkSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         NowProgress(service = service, durationMs = ui.durationMs)
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -595,10 +659,10 @@ private fun NowPlaying(
                 R.drawable.ic_shuffle, "Shuffle", { service?.toggleShuffle() },
                 tint = if (ui.shuffleEnabled) palette.glyphSignal else palette.inkSecondary
             )
-            IconBtn(R.drawable.ic_prev, "Previous", { service?.skipPrevious() }, size = 52.dp, iconSize = 30.dp)
+            IconBtn(R.drawable.ic_prev, "Previous", { service?.skipPrevious() }, size = 56.dp, iconSize = 32.dp)
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(76.dp)
                     .clip(RoundedCornerShape(50))
                     .background(palette.inkPrimary)
                     .clickable { service?.togglePlayPause() },
@@ -608,10 +672,10 @@ private fun NowPlaying(
                     painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (playing) "Pause" else "Play",
                     tint = palette.voidBlack,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(38.dp)
                 )
             }
-            IconBtn(R.drawable.ic_next, "Next", { service?.skipNext() }, size = 52.dp, iconSize = 30.dp)
+            IconBtn(R.drawable.ic_next, "Next", { service?.skipNext() }, size = 56.dp, iconSize = 32.dp)
             IconBtn(
                 if (ui.repeatMode == RepeatMode.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
                 "Repeat", { service?.cycleRepeat() },
@@ -620,19 +684,17 @@ private fun NowPlaying(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
         ) {
-            IconBtn(R.drawable.ic_rewind, "Back 10 seconds", { service?.seekBy(-10_000L) }, tint = palette.inkSecondary)
-            DotChip(stringResource(R.string.chip_queue, ui.queue.size), false, onQueue)
-            DotChip("EQ", false, onEq)
+            DotChip(stringResource(R.string.chip_queue, ui.queue.size), false, onClick = onQueue)
+            DotChip("EQ", false, onClick = onEq)
             DotChip(
                 if (ui.sleepMode == SleepTimer.Mode.OFF) stringResource(R.string.chip_sleep) else stringResource(R.string.chip_sleep_on),
                 ui.sleepMode != SleepTimer.Mode.OFF,
-                onSleep
+                onClick = onSleep
             )
-            IconBtn(R.drawable.ic_forward, "Forward 10 seconds", { service?.seekBy(10_000L) }, tint = palette.inkSecondary)
         }
     }
 }
@@ -652,12 +714,16 @@ private fun NowProgress(service: PlayerService?, durationMs: Long) {
         onSeek = { f -> service?.seekTo((f * durationMs).toLong()) }
     )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DotMatrixText(text = formatDuration(position), cell = 3.dp)
-        DotMatrixText(text = formatDuration(durationMs), cell = 3.dp, color = palette.inkSecondary)
+        DotMatrixText(text = formatDuration(position), cell = 2.dp, color = palette.inkPrimary)
+        DotMatrixText(
+            text = "-" + formatDuration((durationMs - position).coerceAtLeast(0L)),
+            cell = 2.dp,
+            color = palette.inkSecondary
+        )
     }
 }
 
@@ -919,12 +985,12 @@ private fun SettingsDialog(
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp
         )
-        Row(
+        Column(
             modifier = Modifier.padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             for (style in AppThemeStyle.values()) {
-                DotChip(style.label, style == themeStyle) { onTheme(style) }
+                DotChip(style.label, style == themeStyle, modifier = Modifier.fillMaxWidth()) { onTheme(style) }
             }
         }
         Spacer(modifier = Modifier.height(10.dp))

@@ -42,17 +42,17 @@ val NothingOsPalette = DotPalette(
 )
 
 val AppleMusicPalette = DotPalette(
-    voidBlack = Color(0xFF09090B),
-    matrixSurface = Color(0xFF17171C),
-    matrixElevated = Color(0xFF24242B),
-    glyphSignal = Color(0xFFFA2D55),
-    glyphSoft = Color(0x40FA2D55),
-    dotDim = Color(0xFF292930),
-    dotMid = Color(0xFF62626D),
+    voidBlack = Color(0xFF120B1E),
+    matrixSurface = Color(0xFF1E1430),
+    matrixElevated = Color(0xFF2B1E44),
+    glyphSignal = Color(0xFFFF375F),
+    glyphSoft = Color(0x40FF375F),
+    dotDim = Color(0xFF34274F),
+    dotMid = Color(0xFF7A6A9A),
     dotBright = Color(0xFFFFFFFF),
-    inkPrimary = Color(0xFFF8F8FA),
-    inkSecondary = Color(0xFFB0B0BA),
-    hairline = Color(0xFF34343C)
+    inkPrimary = Color(0xFFFFFFFF),
+    inkSecondary = Color(0xFFBBAFD3),
+    hairline = Color(0xFF3F3060)
 )
 
 val NothingWhitePalette = DotPalette(

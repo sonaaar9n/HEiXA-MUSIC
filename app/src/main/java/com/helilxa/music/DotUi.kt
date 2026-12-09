@@ -104,6 +104,7 @@ fun DotMatrixText(
     color: Color = LocalDotPalette.current.inkPrimary,
     offColor: Color = Color.Transparent,
     litCount: Int = Int.MAX_VALUE,
+    litColumns: Int = Int.MAX_VALUE,
     accentIndex: Int = -1,
     accentColor: Color = LocalDotPalette.current.glyphSignal
 ) {
@@ -123,7 +124,7 @@ fun DotMatrixText(
                     val center = Offset((i * 6 + x) * c + c / 2f, y * c + c / 2f)
                     if (on) {
                         lit++
-                        if (lit <= litCount) {
+                        if (lit <= litCount && i * 6 + x < litColumns) {
                             drawCircle(if (accent) accentColor else color, radius, center)
                         } else if (offColor != Color.Transparent) {
                             drawCircle(offColor, radius, center)
@@ -213,7 +214,7 @@ fun DotVisualizer(active: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Dot-column progress bar. Dragging only previews; the seek is committed once on release. */
+/** One-row dot progress bar. Dragging only previews; the seek is committed once on release. */
 @Composable
 fun DotScrubber(
     progress: Float,
@@ -228,7 +229,7 @@ fun DotScrubber(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(40.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     seek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
@@ -245,28 +246,22 @@ fun DotScrubber(
                     },
                     onDragCancel = { drag = null },
                     onDrag = { change, _ ->
+                        change.consume()
                         drag = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                     }
                 )
             }
     ) {
-        val columns = 44
-        val colW = size.width / columns
-        val rows = 5
-        val rowH = size.height / rows
-        val head = (shown * columns).toInt().coerceIn(0, columns - 1)
-        for (c in 0 until columns) {
-            for (r in 0 until rows) {
-                val color = when {
-                    c == head -> palette.glyphSignal
-                    c < head -> palette.dotBright
-                    else -> palette.dotDim
-                }
-                drawCircle(
-                    color = color,
-                    radius = minOf(colW, rowH) * 0.30f,
-                    center = Offset(c * colW + colW / 2f, r * rowH + rowH / 2f)
-                )
+        val count = (size.width / 9.dp.toPx()).toInt().coerceAtLeast(8)
+        val gap = size.width / count
+        val cy = size.height / 2f
+        val head = (shown * (count - 1) + 0.5f).toInt().coerceIn(0, count - 1)
+        for (i in 0 until count) {
+            val center = Offset(i * gap + gap / 2f, cy)
+            when {
+                i == head -> drawCircle(palette.glyphSignal, gap * 0.46f, center)
+                i < head -> drawCircle(palette.inkPrimary, gap * 0.22f, center)
+                else -> drawCircle(palette.dotMid.copy(alpha = 0.5f), gap * 0.16f, center)
             }
         }
     }
@@ -343,47 +338,77 @@ fun ArtImage(track: Track?, px: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** Boot intro: decodes "HEiXA" and "MUSIC" in dot matrix on every launch, then fades out. */
+/** Boot intro, shown on every launch: dot grid sweep, "HEiXA" then "MUSIC" light up column by column. */
 @Composable
 fun BootIntro(onFinished: () -> Unit) {
     val palette = LocalDotPalette.current
-    val reveal = remember { Animatable(0f) }
-    val alpha = remember { Animatable(1f) }
+    val finished by rememberUpdatedState(onFinished)
+    var t by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) {
-        reveal.animateTo(1f, tween(durationMillis = 900))
-        kotlinx.coroutines.delay(350)
-        alpha.animateTo(0f, tween(durationMillis = 260))
-        onFinished()
+        var start = -1L
+        var done = false
+        while (!done) {
+            done = withFrameNanos { now ->
+                if (start < 0L) start = now
+                t = (now - start) / 1_000_000L
+                t >= INTRO_TOTAL_MS
+            }
+        }
+        finished()
     }
-    val lit = (reveal.value * 200f).toInt()
+    val alpha = if (t > INTRO_FADE_AT) (1f - (t - INTRO_FADE_AT).toFloat() / (INTRO_TOTAL_MS - INTRO_FADE_AT)).coerceIn(0f, 1f) else 1f
+    val colsHeixa = (((t - 350L) / 1000f) * 29f).toInt().coerceIn(0, 29)
+    val colsMusic = (((t - 1100L) / 1000f) * 29f).toInt().coerceIn(0, 29)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.voidBlack.copy(alpha = alpha.value))
-            .pointerInput(Unit) { detectTapGestures { } },
+            .background(palette.voidBlack.copy(alpha = alpha))
+            .pointerInput(Unit) { detectTapGestures { finished() } },
         contentAlignment = Alignment.Center
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cell = 28.dp.toPx()
+            val cols = (size.width / cell).toInt() + 1
+            val rows = (size.height / cell).toInt() + 1
+            val sweep = t / 28f
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    val d = kotlin.math.abs((c + r * 0.6f) - sweep)
+                    val near = if (d < 3f) 1f - d / 3f else 0f
+                    val a = (0.10f + 0.55f * near) * alpha
+                    drawCircle(
+                        color = (if (near > 0.7f) palette.glyphSignal else palette.dotMid).copy(alpha = a),
+                        radius = cell * 0.06f + cell * 0.05f * near,
+                        center = Offset(c * cell + cell / 2f, r * cell + cell / 2f)
+                    )
+                }
+            }
+        }
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             DotMatrixText(
                 text = "HEiXA",
                 cell = 9.dp,
-                color = palette.dotBright.copy(alpha = alpha.value),
-                offColor = palette.dotDim.copy(alpha = alpha.value),
-                litCount = lit,
+                color = palette.dotBright.copy(alpha = alpha),
+                offColor = palette.dotDim.copy(alpha = alpha),
+                litColumns = colsHeixa,
                 accentIndex = 2,
-                accentColor = palette.glyphSignal.copy(alpha = alpha.value)
+                accentColor = palette.glyphSignal.copy(alpha = alpha)
             )
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(22.dp))
             DotMatrixText(
                 text = "MUSIC",
                 cell = 9.dp,
-                color = palette.dotBright.copy(alpha = alpha.value),
-                offColor = palette.dotDim.copy(alpha = alpha.value),
-                litCount = lit - 60,
-                accentColor = palette.glyphSignal.copy(alpha = alpha.value)
+                color = palette.dotBright.copy(alpha = alpha),
+                offColor = palette.dotDim.copy(alpha = alpha),
+                litColumns = colsMusic,
+                accentColor = palette.glyphSignal.copy(alpha = alpha)
             )
         }
     }
 }
+
+private const val INTRO_TOTAL_MS = 2800L
+private const val INTRO_FADE_AT = 2400L

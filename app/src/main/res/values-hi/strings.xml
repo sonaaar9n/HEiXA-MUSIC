@@ -13,7 +13,7 @@
     <string name="perm_settings">ऐप सेटिंग्स खोलें</string>
     <string name="chip_tracks">ट्रैक्स %1$d</string>
     <string name="chip_folders">फ़ोल्डर्स %1$d</string>
-    <string name="chip_sort">क्रम %1$s</string>
+    <string name="chip_sort">\u2195 %1$s</string>
     <string name="chip_queue">कतार %1$d</string>
     <string name="chip_sleep">स्लीप</string>
     <string name="chip_sleep_on">स्लीप चालू</string>
