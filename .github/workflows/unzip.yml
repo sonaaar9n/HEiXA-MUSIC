@@ -25,7 +25,7 @@ jobs:
           rm -rf .github
           cp -a . "$GITHUB_WORKSPACE/"
           cd "$GITHUB_WORKSPACE"
-          rm -f HEiXA-MUSIC.zip
+          rm -f *.zip
       - name: Commit
         run: |
           git config user.name "github-actions"
