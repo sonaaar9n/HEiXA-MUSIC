@@ -76,17 +76,31 @@ class Library(private val context: Context) {
                     ?.uppercase(Locale.ROOT) ?: "ROOT"
 
                 val rawTitle = cursor.getString(titleCol)?.trim()
-                val title = if (!rawTitle.isNullOrBlank()) {
+                var title = if (!rawTitle.isNullOrBlank()) {
                     rawTitle
                 } else {
                     fileName.substringBeforeLast('.', fileName)
                 }
 
                 val rawArtist = cursor.getString(artistCol)?.trim()
-                val artist = if (!rawArtist.isNullOrBlank() && !rawArtist.equals("<unknown>", true)) {
+                var artist = if (!rawArtist.isNullOrBlank() && !rawArtist.equals("<unknown>", true)) {
                     rawArtist
                 } else {
                     UNKNOWN_ARTIST
+                }
+
+                // Untagged files named "Artist - Title": use the file name.
+                if (artist == UNKNOWN_ARTIST) {
+                    val base = if (title.contains(" - ")) title else fileName.substringBeforeLast('.', fileName)
+                    val cut = base.indexOf(" - ")
+                    if (cut in 1..60) {
+                        val a = base.substring(0, cut).trim()
+                        val t = base.substring(cut + 3).trim()
+                        if (a.isNotEmpty() && t.isNotEmpty()) {
+                            artist = a
+                            title = t
+                        }
+                    }
                 }
 
                 val rawAlbum = cursor.getString(albumCol)?.trim()

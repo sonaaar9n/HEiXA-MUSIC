@@ -39,7 +39,8 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
-    val sleepMode: SleepTimer.Mode = SleepTimer.Mode.OFF
+    val sleepMode: SleepTimer.Mode = SleepTimer.Mode.OFF,
+    val speed: Float = 1f
 )
 
 /**
@@ -148,7 +149,8 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
         super.onCreate()
         prefs = Prefs(applicationContext)
         queue = PlayQueue()
-        queue.configure(prefs.shuffleEnabled, prefs.repeatMode)
+        prefs.shuffleEnabled = false
+        queue.configure(false, prefs.repeatMode)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         art = ArtLoader.get(applicationContext)
         notifier = PlayerNotifier(applicationContext)
@@ -171,7 +173,8 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
 
         setupMediaSession()
         registerNoisyReceiver()
-        _ui.update { it.copy(shuffleEnabled = prefs.shuffleEnabled, repeatMode = prefs.repeatMode) }
+        core.setSpeed(prefs.playbackSpeed)
+        _ui.update { it.copy(shuffleEnabled = false, repeatMode = prefs.repeatMode, speed = prefs.playbackSpeed) }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -276,6 +279,19 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
         val selected = queue.replaceQueue(tracks, startTrackId) ?: return
         persistQueue()
         startTrack(selected, 0L, autoPlay = true)
+    }
+
+    /** Cycles 0.5x .. 2x. Takes effect immediately while playing, otherwise on the next play. */
+    fun setPlaybackSpeed(value: Float) {
+        prefs.playbackSpeed = value
+        core.setSpeed(value)
+        _ui.update { it.copy(speed = value) }
+        updateSessionState()
+    }
+
+    /** Plays a file opened from another app (Open with). */
+    fun playExternal(track: Track) {
+        playTracks(listOf(track), track.id)
     }
 
     fun playQueueIndex(index: Int) {
@@ -780,7 +796,7 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
             PlaybackStateCompat.ACTION_REWIND or
             PlaybackStateCompat.ACTION_SEEK_TO or
             PlaybackStateCompat.ACTION_STOP
-        val speed = if (state == EngineState.PLAYING) 1f else 0f
+        val speed = if (state == EngineState.PLAYING) _ui.value.speed else 0f
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(actions)
@@ -833,7 +849,7 @@ class PlayerService : Service(), PlaybackCore.Callbacks {
         const val ACTION_DISMISS = "com.helilxa.music.action.DISMISS"
 
         private const val TICK_MS = 250L
-        private const val PAUSE_FADE_MS = 140
+        private const val PAUSE_FADE_MS = 12
         private const val SLEEP_FADE_MS = 2500
         private const val MAX_ERROR_SKIPS = 5
         private const val ART_PX = 256

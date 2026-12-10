@@ -30,4 +30,20 @@
     <string name="eq_loudness">LOUDNESS</string>
     <string name="set_theme">THEME</string>
     <string name="set_about">HEiXA MUSIC 2.0  -  offline, gapless, native Android MediaPlayer</string>
+    <string name="act_track_info">TRACK INFO</string>
+    <string name="info_format">FORMAT</string>
+    <string name="info_bitrate">BITRATE</string>
+    <string name="info_sample">SAMPLE RATE</string>
+    <string name="info_channels">CHANNELS</string>
+    <string name="info_size">SIZE</string>
+    <string name="info_duration">DURATION</string>
+    <string name="info_folder">FOLDER</string>
+    <string name="info_added">ADDED</string>
+    <string name="info_mono">Mono</string>
+    <string name="info_stereo">Stereo</string>
+    <string name="sel_count">%1$d SELECTED</string>
+    <string name="sel_all">ALL</string>
+    <string name="sel_next">NEXT</string>
+    <string name="sel_queue">QUEUE</string>
+    <string name="speed_desc">Playback speed</string>
 </resources>

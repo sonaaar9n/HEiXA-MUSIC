@@ -30,4 +30,20 @@
     <string name="eq_loudness">लाउडनेस</string>
     <string name="set_theme">थीम</string>
     <string name="set_about">HEiXA MUSIC 2.0  -  ऑफ़लाइन, गैपलेस, नेटिव Android MediaPlayer</string>
+    <string name="act_track_info">ट्रैक जानकारी</string>
+    <string name="info_format">फ़ॉर्मेट</string>
+    <string name="info_bitrate">बिटरेट</string>
+    <string name="info_sample">सैंपल रेट</string>
+    <string name="info_channels">चैनल</string>
+    <string name="info_size">साइज़</string>
+    <string name="info_duration">अवधि</string>
+    <string name="info_folder">फ़ोल्डर</string>
+    <string name="info_added">जोड़ा गया</string>
+    <string name="info_mono">मोनो</string>
+    <string name="info_stereo">स्टीरियो</string>
+    <string name="sel_count">%1$d चुने गए</string>
+    <string name="sel_all">सभी</string>
+    <string name="sel_next">अगला</string>
+    <string name="sel_queue">कतार</string>
+    <string name="speed_desc">प्लेबैक स्पीड</string>
 </resources>

@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,17 +21,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,16 +51,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -65,7 +75,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val EmptyUi = MutableStateFlow(PlayerUiState())
 private val ZeroFlow = MutableStateFlow(0L)
@@ -76,6 +89,7 @@ private enum class Dlg { NONE, EQ, SLEEP, QUEUE, SETTINGS }
 @Composable
 fun HeixaApp(
     service: PlayerService?,
+    prefs: Prefs,
     tracks: List<Track>,
     loaded: Boolean,
     hasPermission: Boolean,
@@ -90,6 +104,7 @@ fun HeixaApp(
     var showNow by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf(Dlg.NONE) }
     var menuTrack by remember { mutableStateOf<Track?>(null) }
+    var infoTrack by remember { mutableStateOf<Track?>(null) }
 
     BackHandler(enabled = showNow) { showNow = false }
 
@@ -100,6 +115,7 @@ fun HeixaApp(
             Box(modifier = Modifier.weight(1f)) {
                 LibraryScreen(
                     service = service,
+                    prefs = prefs,
                     ui = ui,
                     tracks = tracks,
                     loaded = loaded,
@@ -130,7 +146,8 @@ fun HeixaApp(
                 onClose = { showNow = false },
                 onEq = { dialog = Dlg.EQ },
                 onSleep = { dialog = Dlg.SLEEP },
-                onQueue = { dialog = Dlg.QUEUE }
+                onQueue = { dialog = Dlg.QUEUE },
+                onInfo = { infoTrack = it }
             )
         }
     }
@@ -141,6 +158,11 @@ fun HeixaApp(
         Dlg.QUEUE -> QueueDialog(service, ui) { dialog = Dlg.NONE }
         Dlg.SETTINGS -> SettingsDialog(themeStyle, onTheme) { dialog = Dlg.NONE }
         Dlg.NONE -> {}
+    }
+
+    val info = infoTrack
+    if (info != null) {
+        TrackInfoDialog(info) { infoTrack = null }
     }
 
     val menu = menuTrack
@@ -164,6 +186,10 @@ fun HeixaApp(
                 service?.addToQueue(menu)
                 menuTrack = null
             }
+            DialogAction(stringResource(R.string.act_track_info)) {
+                infoTrack = menu
+                menuTrack = null
+            }
         }
     }
 }
@@ -173,6 +199,7 @@ fun HeixaApp(
 @Composable
 private fun LibraryScreen(
     service: PlayerService?,
+    prefs: Prefs,
     ui: PlayerUiState,
     tracks: List<Track>,
     loaded: Boolean,
@@ -188,7 +215,11 @@ private fun LibraryScreen(
 ) {
     val palette = LocalDotPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(prefs.libraryTab) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    val selecting = selected.isNotEmpty()
+    val listState = rememberLazyListState()
+    var scrollRestored by remember { mutableStateOf(false) }
     var folderPath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val sorted = remember(tracks, sort) { Library.sorted(tracks, sort) }
@@ -203,18 +234,61 @@ private fun LibraryScreen(
     }
     val showFolderList = tab == 1 && folderPath == null
 
-    BackHandler(enabled = tab == 1 && folderPath != null) { folderPath = null }
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    BackHandler(enabled = !selecting && tab == 1 && folderPath != null) { folderPath = null }
+
+    LaunchedEffect(tab) { prefs.libraryTab = tab }
+    LaunchedEffect(visible.isNotEmpty(), tab) {
+        if (!scrollRestored && tab == 0 && visible.isNotEmpty()) {
+            listState.scrollToItem(prefs.libraryScroll.coerceIn(0, visible.size - 1))
+            scrollRestored = true
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+            if (scrollRestored && tab == 0 && folderPath == null && query.isEmpty()) {
+                prefs.libraryScroll = index
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DotMatrixText(text = "HEiXA MUSIC", cell = 2.5.dp, accentIndex = 2)
-            Spacer(modifier = Modifier.weight(1f))
-            IconBtn(R.drawable.ic_equalizer, "Equalizer", onEq)
-            IconBtn(R.drawable.ic_timer, "Sleep timer", onSleep)
-            IconBtn(R.drawable.ic_settings, "Settings", onSettings)
+        if (selecting) {
+            val picked = visible.filter { it.id in selected }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconBtn(R.drawable.ic_close, "Cancel", { selected = emptySet() })
+                Text(
+                    text = stringResource(R.string.sel_count, selected.size),
+                    color = palette.inkPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                DotChip(stringResource(R.string.sel_all), false) { selected = visible.map { it.id }.toSet() }
+                DotChip(stringResource(R.string.sel_next), false) {
+                    for (t in picked.asReversed()) service?.playNextInQueue(t)
+                    selected = emptySet()
+                }
+                DotChip(stringResource(R.string.sel_queue), true) {
+                    for (t in picked) service?.addToQueue(t)
+                    selected = emptySet()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DotMatrixText(text = "HEiXA MUSIC", cell = 2.dp, accentIndex = 2)
+                Spacer(modifier = Modifier.weight(1f))
+                IconBtn(R.drawable.ic_equalizer, "Equalizer", onEq)
+                IconBtn(R.drawable.ic_timer, "Sleep timer", onSleep)
+                IconBtn(R.drawable.ic_settings, "Settings", onSettings)
+            }
         }
 
         if (!hasPermission) {
@@ -340,18 +414,117 @@ private fun LibraryScreen(
             }
             visible.isEmpty() -> CenterNote(stringResource(R.string.empty_search))
             else -> {
-                LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = bottomPad)) {
-                    items(visible, key = { it.id }) { track ->
-                        val isCurrent = ui.currentTrack?.id == track.id
-                        TrackRow(
-                            track = track,
-                            isCurrent = isCurrent,
-                            isPlaying = isCurrent && ui.engineState == EngineState.PLAYING,
-                            onClick = { service?.playTracks(visible, track.id) },
-                            onMore = { onMenu(track) }
+                val showScroller = visible.size >= 25
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = bottomPad)
+                    ) {
+                        items(visible, key = { it.id }) { track ->
+                            val isCurrent = ui.currentTrack?.id == track.id
+                            TrackRow(
+                                track = track,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && ui.engineState == EngineState.PLAYING,
+                                selecting = selecting,
+                                selected = track.id in selected,
+                                onClick = {
+                                    if (selecting) {
+                                        selected = if (track.id in selected) selected - track.id else selected + track.id
+                                    } else {
+                                        service?.playTracks(visible, track.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    selected = if (track.id in selected) selected - track.id else selected + track.id
+                                },
+                                onMore = { onMenu(track) }
+                            )
+                        }
+                    }
+                    if (showScroller) {
+                        FastScroller(
+                            state = listState,
+                            itemCount = visible.size,
+                            label = { i ->
+                                val t = visible[i.coerceIn(0, visible.size - 1)]
+                                when (sort) {
+                                    SortMode.TITLE -> t.title.take(1).uppercase()
+                                    SortMode.ARTIST -> t.artist.take(1).uppercase()
+                                    SortMode.FORMAT -> t.format
+                                    SortMode.RECENT -> (i + 1).toString()
+                                }
+                            }
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Drag the thumb in the right gutter to scroll a long library quickly; a dot-matrix bubble shows where you are. */
+@Composable
+private fun FastScroller(state: LazyListState, itemCount: Int, label: (Int) -> String) {
+    val palette = LocalDotPalette.current
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    var dragFrac by remember { mutableStateOf(0f) }
+    val maxIndex = (itemCount - 1).coerceAtLeast(1)
+    val frac = if (dragging) dragFrac else (state.firstVisibleItemIndex.toFloat() / maxIndex).coerceIn(0f, 1f)
+    val bubbleIndex = (frac * maxIndex).toInt()
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(26.dp)
+            .pointerInput(itemCount) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    dragging = true
+                    val go: (Float) -> Unit = { y ->
+                        val f = (y / size.height.toFloat()).coerceIn(0f, 1f)
+                        dragFrac = f
+                        val index = (f * (itemCount - 1)).toInt()
+                        scope.launch { state.scrollToItem(index) }
+                    }
+                    go(down.position.y)
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull()
+                        if (change != null) {
+                            go(change.position.y)
+                            change.consume()
+                        }
+                    } while (event.changes.any { it.pressed })
+                    dragging = false
+                }
+            }
+    ) {
+        val thumbH = 56.dp
+        val top = (maxHeight - thumbH) * frac
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-6).dp, y = top)
+                .width(if (dragging) 6.dp else 4.dp)
+                .height(thumbH)
+                .clip(RoundedCornerShape(50))
+                .background(if (dragging) palette.glyphSignal else palette.inkSecondary.copy(alpha = 0.45f))
+        )
+        if (dragging) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-32).dp, y = top + 8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.matrixElevated)
+                    .border(1.dp, palette.hairline, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                DotMatrixText(text = label(bubbleIndex), cell = 3.dp, accentIndex = -1)
             }
         }
     }
@@ -362,17 +535,35 @@ private fun TrackRow(
     track: Track,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onMore: () -> Unit
 ) {
     val palette = LocalDotPalette.current
+    val tap by rememberUpdatedState(onClick)
+    val longTap by rememberUpdatedState(onLongClick)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .background(if (selected) palette.matrixElevated else Color.Transparent)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { tap() }, onLongPress = { longTap() })
+            }
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selecting) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(50))
+                    .border(1.5.dp, if (selected) palette.glyphSignal else palette.dotMid, RoundedCornerShape(50))
+                    .background(if (selected) palette.glyphSignal else Color.Transparent)
+            )
+        }
         ArtImage(track = track, px = 128, modifier = Modifier.size(50.dp))
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -403,7 +594,11 @@ private fun TrackRow(
                 fontSize = 12.sp
             )
         }
-        IconBtn(R.drawable.ic_more, "More", onMore, tint = palette.inkSecondary)
+        if (selecting) {
+            Spacer(modifier = Modifier.size(44.dp))
+        } else {
+            IconBtn(R.drawable.ic_more, "More", onMore, tint = palette.inkSecondary)
+        }
     }
 }
 
@@ -536,7 +731,8 @@ private fun NowPlaying(
     onClose: () -> Unit,
     onEq: () -> Unit,
     onSleep: () -> Unit,
-    onQueue: () -> Unit
+    onQueue: () -> Unit,
+    onInfo: (Track) -> Unit
 ) {
     val palette = LocalDotPalette.current
     val track = ui.currentTrack ?: return
@@ -635,6 +831,8 @@ private fun NowPlaying(
             Spacer(modifier = Modifier.width(10.dp))
             Box(
                 modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onInfo(track) }
                     .border(1.dp, palette.hairline, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -655,10 +853,7 @@ private fun NowPlaying(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconBtn(
-                R.drawable.ic_shuffle, "Shuffle", { service?.toggleShuffle() },
-                tint = if (ui.shuffleEnabled) palette.glyphSignal else palette.inkSecondary
-            )
+            SpeedButton(speed = ui.speed, onCycle = { service?.setPlaybackSpeed(it) })
             IconBtn(R.drawable.ic_prev, "Previous", { service?.skipPrevious() }, size = 56.dp, iconSize = 32.dp)
             Box(
                 modifier = Modifier
@@ -699,6 +894,34 @@ private fun NowPlaying(
     }
 }
 
+private val SPEEDS = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+@Composable
+private fun SpeedButton(speed: Float, onCycle: (Float) -> Unit) {
+    val palette = LocalDotPalette.current
+    val label = if (speed == speed.toInt().toFloat()) "${speed.toInt()}x" else "${speed}x"
+    val active = kotlin.math.abs(speed - 1f) > 0.01f
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(50))
+            .clickable {
+                var i = 2
+                for (k in SPEEDS.indices) if (kotlin.math.abs(SPEEDS[k] - speed) < 0.01f) i = k
+                onCycle(SPEEDS[(i + 1) % SPEEDS.size])
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (active) palette.glyphSignal else palette.inkSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp
+        )
+    }
+}
+
 /** Own composable so the 4x/second position updates only recompose this small part. */
 @Composable
 private fun NowProgress(service: PlayerService?, durationMs: Long) {
@@ -718,11 +941,15 @@ private fun NowProgress(service: PlayerService?, durationMs: Long) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DotMatrixText(text = formatDuration(position), cell = 2.dp, color = palette.inkPrimary)
-        DotMatrixText(
+        Text(
+            text = formatDuration(position),
+            color = palette.inkSecondary,
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+        )
+        Text(
             text = "-" + formatDuration((durationMs - position).coerceAtLeast(0L)),
-            cell = 2.dp,
-            color = palette.inkSecondary
+            color = palette.inkSecondary,
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
         )
     }
 }
@@ -968,6 +1195,74 @@ private fun QueueDialog(service: PlayerService?, ui: PlayerUiState, onDismiss: (
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TrackInfoDialog(track: Track, onDismiss: () -> Unit) {
+    val palette = LocalDotPalette.current
+    val context = LocalContext.current
+    val details by produceState(TrackDetails(), track.uri) {
+        value = withContext(Dispatchers.IO) { TrackInfo.load(context, track) }
+    }
+    val dash = "-"
+    val codec = details.mime.removePrefix("audio/")
+    val format = if (codec.isNotBlank()) track.format + "  (" + codec + ")" else track.format
+    val bitrate = if (details.bitrateKbps > 0) details.bitrateKbps.toString() + " kbps" else dash
+    val sample = if (details.sampleRateHz > 0) {
+        java.lang.String.format(java.util.Locale.US, "%.1f kHz", details.sampleRateHz / 1000.0)
+    } else dash
+    val channels = when (details.channels) {
+        0 -> dash
+        1 -> stringResource(R.string.info_mono)
+        2 -> stringResource(R.string.info_stereo)
+        else -> details.channels.toString()
+    }
+    val added = if (track.dateAdded > 0L) {
+        java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(track.dateAdded * 1000L))
+    } else dash
+
+    DotDialog(title = "INFO", onDismiss = onDismiss) {
+        Column(modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+            Text(
+                text = track.title,
+                color = palette.inkPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(text = track.artist, color = palette.inkSecondary, fontSize = 13.sp)
+            Spacer(modifier = Modifier.height(14.dp))
+            InfoRow(stringResource(R.string.info_format), format)
+            InfoRow(stringResource(R.string.info_bitrate), bitrate)
+            InfoRow(stringResource(R.string.info_sample), sample)
+            InfoRow(stringResource(R.string.info_channels), channels)
+            InfoRow(stringResource(R.string.info_duration), if (track.durationMs > 0L) formatDuration(track.durationMs) else dash)
+            InfoRow(stringResource(R.string.info_size), TrackInfo.formatSize(details.sizeBytes))
+            InfoRow(stringResource(R.string.info_folder), track.folderPath.ifBlank { dash })
+            InfoRow(stringResource(R.string.info_added), added)
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    val palette = LocalDotPalette.current
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(
+            text = label,
+            color = palette.inkSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            modifier = Modifier.width(96.dp)
+        )
+        Text(
+            text = value,
+            color = palette.inkPrimary,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

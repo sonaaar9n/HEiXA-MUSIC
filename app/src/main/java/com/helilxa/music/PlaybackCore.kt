@@ -15,7 +15,7 @@ import android.os.SystemClock
  *  - gapless playback: the next track is prepared in advance and chained with setNextMediaPlayer
  *  - a skipped-to track is prepared while the old one keeps playing, then swapped with a tiny
  *    cross-fade, so skipping never leaves a silent gap or a click
- *  - soft fade-in / fade-out on play and pause
+ *  - no fade on play, 12 ms anti-click ramp on pause/skip (track starts and ends stay untouched)
  *  - one fixed audio session so system effects (EQ, bass, loudness) survive every track change
  *  - audio-focus ducking volume
  *
@@ -57,6 +57,7 @@ class PlaybackCore(
     private var incomingAutoPlay = true
 
     private var duckVolume = 1f
+    private var speed = 1f
     private var fadeVolume = 1f
     private var fadeToken = 0
 
@@ -134,6 +135,7 @@ class PlaybackCore(
                 fadeVolume = 0f
                 applyVolume()
                 slot.player.start()
+                applySpeed(force = false)
                 fadeTo(1f, FADE_IN_MS, null)
             } else {
                 applyVolume()
@@ -214,6 +216,7 @@ class PlaybackCore(
                 fadeVolume = 0f
                 applyVolume()
                 player.start()
+                applySpeed(force = false)
             }
             fadeTo(1f, FADE_IN_MS, null)
         } catch (ignored: Exception) {
@@ -254,6 +257,23 @@ class PlaybackCore(
     /** The track being prepared must stay paused when it is ready (user paused during a switch). */
     fun holdIncoming() {
         incomingAutoPlay = false
+    }
+
+    /** Playback speed (pitch is preserved by the platform). Applied only while playing: setting it on a paused MediaPlayer can start it. */
+    fun setSpeed(value: Float) {
+        speed = value.coerceIn(0.5f, 2f)
+        applySpeed(force = true)
+    }
+
+    private fun applySpeed(force: Boolean) {
+        if (!force && speed == 1f) return
+        val player = current?.player ?: return
+        try {
+            if (player.isPlaying) {
+                player.playbackParams = player.playbackParams.setSpeed(speed)
+            }
+        } catch (ignored: Exception) {
+        }
     }
 
     fun setDuck(volume: Float) {
@@ -320,6 +340,7 @@ class PlaybackCore(
             nextLinked = false
             releaseQuietly(cur.player)
             applyVolume()
+            applySpeed(force = false)
             callbacks.onCoreGaplessAdvance(following.track.id, safeDuration(following.player))
         } else {
             callbacks.onCoreCompleted(cur.track.id)
@@ -422,8 +443,8 @@ class PlaybackCore(
     }
 
     companion object {
-        private const val FADE_IN_MS = 140
-        private const val SWAP_FADE_MS = 70
+        private const val FADE_IN_MS = 0
+        private const val SWAP_FADE_MS = 12
         private const val FADE_STEP_MS = 16L
     }
 }

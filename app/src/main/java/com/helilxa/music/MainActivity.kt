@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var sortMode by mutableStateOf(SortMode.RECENT)
     private var bound = false
     private var askedOnce = false
+    private var pendingOpen by mutableStateOf<Uri?>(null)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -114,12 +115,24 @@ class MainActivity : ComponentActivity() {
         themeStyle = prefs.themeStyle
         sortMode = prefs.sortMode
         updatePermission()
+        pendingOpen = viewUri(intent)
 
         setContent {
             val tracks by libraryVm.tracks.collectAsState()
             val loaded by libraryVm.loaded.collectAsState()
             var introDone by rememberSaveable { mutableStateOf(false) }
             val svc = service
+
+            LaunchedEffect(svc, pendingOpen) {
+                val uri = pendingOpen
+                if (svc != null && uri != null) {
+                    val track = withContext(Dispatchers.IO) {
+                        TrackInfo.externalTrack(applicationContext, uri)
+                    }
+                    svc.playExternal(track)
+                    pendingOpen = null
+                }
+            }
 
             LaunchedEffect(svc, tracks) {
                 if (svc != null && tracks.isNotEmpty()) svc.restoreSession(tracks)
@@ -144,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     HeixaApp(
                         service = svc,
+                        prefs = prefs,
                         tracks = tracks,
                         loaded = loaded,
                         hasPermission = hasPermission,
@@ -167,6 +181,15 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingOpen = viewUri(intent)
+    }
+
+    private fun viewUri(intent: Intent?): Uri? =
+        if (intent?.action == Intent.ACTION_VIEW) intent.data else null
 
     override fun onStart() {
         super.onStart()

@@ -45,6 +45,18 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_LOUDNESS, 0)
         set(value) = sp.edit().putInt(KEY_LOUDNESS, value).apply()
 
+    var playbackSpeed: Float
+        get() = sp.getFloat(KEY_SPEED, 1f)
+        set(value) = sp.edit().putFloat(KEY_SPEED, value).apply()
+
+    var libraryTab: Int
+        get() = sp.getInt(KEY_LIB_TAB, 0)
+        set(value) = sp.edit().putInt(KEY_LIB_TAB, value).apply()
+
+    var libraryScroll: Int
+        get() = sp.getInt(KEY_LIB_SCROLL, 0)
+        set(value) = sp.edit().putInt(KEY_LIB_SCROLL, value.coerceAtLeast(0)).apply()
+
     fun loadEqBands(): List<Int> {
         val raw = sp.getString(KEY_EQ_BANDS, null)
         if (raw.isNullOrBlank()) return emptyList()
@@ -86,5 +98,8 @@ class Prefs(context: Context) {
         private const val KEY_BASS = "bass_strength"
         private const val KEY_LOUDNESS = "loudness_gain_mb"
         private const val KEY_QUEUE_IDS = "queue_ids"
+        private const val KEY_SPEED = "playback_speed"
+        private const val KEY_LIB_TAB = "library_tab"
+        private const val KEY_LIB_SCROLL = "library_scroll"
     }
 }
